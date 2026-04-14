@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Meher AI</title>
+<link rel="icon" type="image/x-icon" href="images/favicon.ico">
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js"></script>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+/* ===== BODY ===== */
+body {
+    font-family: "Inter", system-ui;
+    background: linear-gradient(135deg, #020617, #0f172a);
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+/* ===== CONTAINER ===== */
+.chat-container {
+    width: 95%;
+    max-width: 900px;
+    height: 95vh;
+    display: flex;
+    flex-direction: column;
+    background: rgba(15, 23, 42, 0.9);
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.08);
+}
+
+/* ===== MESSAGES ===== */
+.chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+/* ===== MESSAGE ===== */
+.message {
+    display: flex;
+}
+
+.message.user {
+    justify-content: flex-end;
+}
+
+.message-content {
+    max-width: 75%;
+    padding: 12px 16px;
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.6;
+    word-wrap: break-word;
+}
+
+/* USER */
+.message.user .message-content {
+    background: linear-gradient(135deg, #2563eb, #4f46e5);
+    color: white;
+}
+
+/* AI */
+.message.ai .message-content {
+    background: #1e293b;
+    color: #e5e7eb;
+}
+
+/* ===== MARKDOWN ===== */
+.message-content h1,
+.message-content h2,
+.message-content h3 {
+    margin-top: 10px;
+}
+
+.message-content ul {
+    padding-left: 20px;
+}
+
+.message-content a {
+    color: #60a5fa; /* FIXED LINK VISIBILITY */
+    text-decoration: underline;
+}
+
+/* ===== IMAGE ===== */
+.message-image {
+    max-width: 200px;
+    border-radius: 10px;
+    margin-bottom: 8px;
+}
+
+/* ===== FILE PREVIEW ===== */
+.file-preview {
+    display: flex;
+    gap: 8px;
+    padding: 10px;
+}
+
+.file-preview img {
+    width: 60px;
+    height: 60px;
+    object-fit: cover;
+    border-radius: 8px;
+}
+
+/* ===== INPUT ===== */
+.chat-input-container {
+    padding: 12px;
+    border-top: 1px solid rgba(255,255,255,0.08);
+}
+
+.input-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #020617;
+    padding: 8px;
+    border-radius: 12px;
+}
+
+/* TEXTAREA */
+.prompt-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: white;
+    resize: none;
+    font-size: 14px;
+    max-height: 120px;
+}
+
+/* UPLOAD BUTTON */
+.file-upload {
+    width: 40px;
+    height: 40px;
+    background: #1e293b;
+    border-radius: 8px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+}
+
+.file-upload input {
+    display: none;
+}
+
+/* SEND BUTTON */
+.send-button {
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: 8px;
+    background: #4f46e5;
+    color: white;
+    cursor: pointer;
+}
+
+/* ===== TYPING ===== */
+.typing {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.typing span {
+    width: 6px;
+    height: 6px;
+    background: #9ca3af;
+    border-radius: 50%;
+    animation: bounce 1.4s infinite;
+}
+
+.typing span:nth-child(2){animation-delay:.2s;}
+.typing span:nth-child(3){animation-delay:.4s;}
+
+@keyframes bounce {
+    0%,80%,100% { transform: scale(0.6); }
+    40% { transform: scale(1); }
+}
+</style>
+</head>
+
+<body>
+
+<div class="chat-container">
+
+    <div id="chatMessages" class="chat-messages">
+        <div class="message ai">
+            <div class="message-content">
+                👋 Hello! Ask me anything.
+            </div>
+        </div>
+    </div>
+
+    <div class="chat-input-container">
+        <div id="filePreview" class="file-preview"></div>
+
+        <div class="input-group">
+            <label class="file-upload">
+                📎
+                <input type="file" id="fileInput" multiple>
+            </label>
+
+            <textarea id="promptInput" class="prompt-input" placeholder="Type message..."></textarea>
+
+            <button id="sendButton" class="send-button">➤</button>
+        </div>
+    </div>
+
+</div>
+
+<script>
+class AIChat {
+    constructor() {
+        this.chatMessages = document.getElementById('chatMessages');
+        this.promptInput = document.getElementById('promptInput');
+        this.sendButton = document.getElementById('sendButton');
+        this.fileInput = document.getElementById('fileInput');
+        this.filePreview = document.getElementById('filePreview');
+
+        this.files = [];
+        this.chatHistory = []; // ✅ IMPORTANT: conversation memory
+
+        this.init();
+        this.resetChatOnRefresh(); // ✅ RESET ON REFRESH
+    }
+
+    resetChatOnRefresh() {
+        sessionStorage.removeItem("chatHistory");
+    }
+
+    init() {
+        this.sendButton.addEventListener('click', () => this.sendMessage());
+
+        this.promptInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                this.sendMessage();
+            }
+        });
+
+        this.fileInput.addEventListener('change', (e) => this.handleFiles(e.target.files));
+    }
+
+    handleFiles(fileList) {
+        this.files = Array.from(fileList);
+        this.filePreview.innerHTML = '';
+
+        this.files.forEach(file => {
+            if (file.type.startsWith('image/')) {
+                const img = document.createElement('img');
+                img.src = URL.createObjectURL(file);
+                this.filePreview.appendChild(img);
+            }
+        });
+    }
+
+    addMessage(role, text) {
+        const div = document.createElement('div');
+        div.className = `message ${role}`;
+
+        const content = document.createElement('div');
+        content.className = 'message-content';
+
+        content.innerHTML = DOMPurify.sanitize(marked.parse(text));
+
+        div.appendChild(content);
+        this.chatMessages.appendChild(div);
+
+        this.scroll();
+    }
+
+    showTyping() {
+        const div = document.createElement('div');
+        div.className = 'message ai';
+        div.id = 'typing';
+
+        div.innerHTML = `
+            <div class="message-content typing">
+                <span></span><span></span><span></span>
+                <small>Thinking...</small>
+            </div>
+        `;
+
+        this.chatMessages.appendChild(div);
+        this.scroll();
+    }
+
+    hideTyping() {
+        const el = document.getElementById('typing');
+        if (el) el.remove();
+    }
+
+    async sendMessage() {
+        const text = this.promptInput.value.trim();
+        const files = [...this.files];
+
+        if (!text && files.length === 0) return;
+
+        // ✅ USER MESSAGE
+        this.addMessage('user', text);
+
+        // save history (frontend memory)
+        this.chatHistory.push({ role: "user", text });
+
+        this.promptInput.value = '';
+        this.filePreview.innerHTML = '';
+        this.files = [];
+
+        this.showTyping();
+
+        // Build images
+        const images = await Promise.all(
+            files
+                .filter(f => f.type.startsWith('image/'))
+                .map(file => new Promise(resolve => {
+                    const reader = new FileReader();
+                    reader.onload = e => resolve(e.target.result.split(',')[1]);
+                    reader.readAsDataURL(file);
+                }))
+        );
+
+        const response = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                text,
+                history: this.chatHistory,   // ✅ send context
+                images
+            })
+        });
+
+        const data = await response.json();
+
+        this.hideTyping();
+
+        // AI message
+        this.addMessage('ai', data.reply);
+
+        // store AI response
+        this.chatHistory.push({ role: "ai", text: data.reply });
+
+        sessionStorage.setItem("chatHistory", JSON.stringify(this.chatHistory));
+
+        this.scroll();
+    }
+
+    scroll() {
+        this.chatMessages.scrollTo({
+            top: this.chatMessages.scrollHeight,
+            behavior: 'smooth'
+        });
+    }
+}
+
+const chat = new AIChat();
+</script>
+
+</body>
+</html>
